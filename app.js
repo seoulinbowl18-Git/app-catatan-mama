@@ -30,8 +30,34 @@ let db, canSave = true;
 try { const d = JSON.parse(localStorage.getItem(KEY)); db = K.validDB(d) ? d : sample(); } catch { db = sample(); }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); canSave = true; } catch { canSave = false; }
-  render();
+  render(); queueSync(3000);
 }
+// --- Sinkronisasi antar-HP
+let syncT, syncing = false, syncErr = '';
+const canSync = !framed && !!(self.crypto && crypto.subtle);
+const stored = () => { const d = JSON.parse(localStorage.getItem(KEY)); return K.validDB(d) ? d : db; };
+function queueSync(ms) { if (canSync && canSave && Sync.link()) { clearTimeout(syncT); syncT = setTimeout(syncNow, ms); } }
+async function syncNow() {
+  if (syncing) return queueSync(1500);
+  syncing = true; syncStatus();
+  try {
+    const more = await Sync.round(stored, (d) => { localStorage.setItem(KEY, JSON.stringify(d)); db = d; softRender(); });
+    syncErr = ''; if (more) queueSync(1500);
+  } catch (e) {
+    console.warn('sync', e);
+    syncErr = !navigator.onLine || e.name === 'TypeError' || e.name === 'TimeoutError' ? 'Belum tersambung ke internet. Dicoba lagi otomatis.' : e.status === 410 ? 'Data di server tidak ditemukan. Putuskan, lalu buat kode baru.' : e.status === 413 ? 'Catatannya terlalu besar untuk disinkronkan.' : e.name === 'OperationError' ? 'Data di server tidak bisa dibuka dengan kode ini.' : 'Server sinkronisasi sedang bermasalah. Dicoba lagi otomatis.';
+  }
+  syncing = false; syncStatus();
+}
+function syncText() {
+  const l = Sync.link(); if (!l) return '';
+  return syncing ? 'Menyinkronkan…' : syncErr || (l.at ? 'Terakhir sinkron ' + new Date(l.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Menunggu sinkron pertama');
+}
+function syncStatus() { const e = $('#syncst'); if (e) { e.textContent = syncText(); e.className = syncErr && !syncing ? 'hot' : 'soft'; } }
+// Jangan menggambar ulang layar saat orang sedang mengetik di dalamnya.
+let stale = false;
+function softRender() { if (view.contains(document.activeElement) && document.activeElement.matches('input')) stale = true; else render(); }
+view.addEventListener('focusout', () => { if (stale) { stale = false; setTimeout(render, 150); } });
 const ui = { tab: 'beranda', m: month(), sub: 'stat', kind: 'semua', q: '' };
 
 const I = { home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', chart: 'M5 20V11M12 20V4M19 20v-6', plus: 'M12 5v14M5 12h14', plan: 'M5 21V4h12l-2 4 2 4H5', wallet: 'M4 7h15v12H4zM4 7l11-3v3M15 13h4', in: 'M12 4v12M7 11l5 5 5-5M5 20h14', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3 3 0 100 6 3 3 0 000-6', swap: 'M4 8h14l-4-4M20 16H6l4 4', pig: 'M12 3a4 4 0 100 8 4 4 0 000-8M4 14h16l-2 7H6z', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M12 9a3 3 0 100 6 3 3 0 000-6', user: 'M12 4a4 4 0 100 8 4 4 0 000-8M4 21c1-5 4-7 8-7s7 2 8 7', mic: 'M9 4h6v9H9zM5 11c0 9 14 9 14 0M12 18v3',
@@ -98,7 +124,8 @@ const V = {
   },
   profil() {
     return `<div class="wrapw" style="padding-top:20px"><h1>Profil</h1><div class="cols"><section><form data-f="name"><label>Nama panggilan<input id="pname" name="name" maxlength="30" value="${esc(db.name)}"></label><button class="main">Simpan nama</button></form></section>
-    <section><h2>Cadangan</h2><p class="soft" style="margin-bottom:10px">${canSave ? 'Data hanya ada di browser ini. Kalau data browser dihapus, catatan ikut hilang, jadi simpan cadangan sesekali.' : 'Browser ini menolak penyimpanan, jadi catatan hilang saat halaman ditutup. Salin cadangannya dulu.'}</p><div class="row wrap"><button class="main" data-a="copybk">Salin cadangan</button>${framed ? '' : '<button class="alt" data-a="dlbk">Unduh cadangan</button>'}<button class="alt" data-a="restore">Pulihkan</button></div></section>
+    ${canSync ? `<section><h2>Sinkron antar-HP</h2>${Sync.link() ? `<p id="syncst" role="status" class="${syncErr ? 'hot' : 'soft'}">${esc(syncText())}</p><div class="row wrap" style="margin-top:10px"><button class="main" data-a="showcode">Sambungkan HP lain</button><button class="alt" data-a="syncnow">Sinkronkan sekarang</button><button class="link" data-a="unlink">Putuskan HP ini</button></div>` : '<p class="soft" style="margin-bottom:10px">Catat dari beberapa HP dan isinya selalu sama. Isi catatan dikunci di HP Anda sebelum dikirim.</p><div class="row wrap"><button class="main" data-a="mkcode">Buat kode</button><button class="alt" data-a="joinform">Saya punya kode</button></div>'}</section>` : ''}
+    <section><h2>Cadangan</h2><p class="soft" style="margin-bottom:10px">${canSave ? (canSync && Sync.link() ? 'Cadangan tetap berguna kalau kode sinkron hilang.' : 'Data hanya ada di browser ini. Kalau data browser dihapus, catatan ikut hilang, jadi simpan cadangan sesekali.') : 'Browser ini menolak penyimpanan, jadi catatan hilang saat halaman ditutup. Salin cadangannya dulu.'}</p><div class="row wrap"><button class="main" data-a="copybk">Salin cadangan</button>${framed ? '' : '<button class="alt" data-a="dlbk">Unduh cadangan</button>'}<button class="alt" data-a="restore">Pulihkan</button></div></section>
     <section><h2>Mulai ulang</h2><button class="link" data-a="fresh">Hapus semua data</button></section></div></div>`;
   },
 };
@@ -212,7 +239,7 @@ function budgetForm(k) {
 }
 async function copy(text, ok) { try { await navigator.clipboard.writeText(text); toast(ok); } catch { open(`${head('Salin manual')}<textarea id="man" rows="8" readonly>${esc(text)}</textarea>`); $('#man').select(); } }
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-const undoable = (msg, fn) => { const old = JSON.stringify(db); fn(); save(); toast(msg, () => { db = JSON.parse(old); save(); }); };
+const undoable = (msg, fn) => { const old = JSON.stringify(db); fn(); save(); const after = K.shared(db); toast(msg, () => { const o = JSON.parse(old); db = { ...o, ...K.merge3(after, o, db) }; save(); }); };
 const find = (list, id) => list.find((x) => x.id === id);
 
 const A = {
@@ -229,14 +256,44 @@ const A = {
   delw: (v, b) => { const id = b.dataset.id; if (db.tx.some((t) => t.w === id || (t.type === 'move' && t.to === id))) return toast('Dompet ini masih punya transaksi'); dlg.close(); undoable('Dompet dihapus', () => { db.wallets = db.wallets.filter((w) => w.id !== id); }); },
   copycsv: () => copy(K.toCSV(db), 'CSV disalin'), csv: () => download(`catatan-mama-luxsi-${today()}.csv`, '\ufeff' + K.toCSV(db), 'text/csv'),
   copybk: () => copy(JSON.stringify(db), 'Cadangan disalin'), dlbk: () => download(`catatan-mama-luxsi-cadangan-${today()}.json`, JSON.stringify(db), 'application/json'),
-  restore: () => open(`${head('Pulihkan cadangan')}<form data-f="restore"><label>Pilih file<input id="rf" name="file" type="file" accept=".json,application/json"></label><label>Atau tempel isinya<textarea id="rt" name="text" rows="4"></textarea></label><p class="soft">Data sekarang akan diganti.</p><button class="main">Pulihkan</button></form>`),
-  fresh: () => open(`${head('Mulai dari kosong?')}<p style="margin-bottom:14px">${db.sample ? 'Data contoh dihapus. Setelah itu isi saldo dompet Anda.' : 'Semua catatan, dompet, dan rencana dihapus.'}</p><button class="main" data-a="wipe">Hapus dan mulai</button>`),
-  wipe: () => { dlg.close(); undoable('Mulai dari kosong', () => { db = empty(); }); A.tab('dompet'); },
+  restore: () => open(`${head('Pulihkan cadangan')}<form data-f="restore"><label>Pilih file<input id="rf" name="file" type="file" accept=".json,application/json"></label><label>Atau tempel isinya<textarea id="rt" name="text" rows="4"></textarea></label><p class="soft">Data sekarang akan diganti${canSync && Sync.link() ? ', termasuk di HP lain yang tersambung' : ''}.</p><button class="main">Pulihkan</button></form>`),
+  fresh: () => open(`${head('Mulai dari kosong?')}<p style="margin-bottom:14px">${db.sample ? 'Data contoh dihapus. Setelah itu isi saldo dompet Anda.' : 'Semua catatan, dompet, dan rencana dihapus.'}${canSync && Sync.link() ? ' HP ini juga diputus dari sinkronisasi. Catatan di HP lain tetap ada.' : ''}</p><button class="main" data-a="wipe">Hapus dan mulai</button>`),
+  mkcode: async (v, b) => {
+    if (db.sample) return toast('Hapus data contoh dulu lewat “Mulai dengan data saya”');
+    if (!canSave) return toast('Browser ini menolak penyimpanan');
+    b.disabled = true; Sync.setLink({ code: Sync.newCode(), ver: null, base: null }); await syncNow();
+    if (syncErr) { toast(syncErr); Sync.setLink(null); syncErr = ''; render(); } else { render(); A.showcode(); }
+  },
+  showcode: () => { const l = Sync.link(); if (!l) return; open(`${head('Sambungkan HP lain')}<p style="margin-bottom:12px">Di HP lain, buka aplikasi ini, lalu Profil, Saya punya kode.</p><p class="note num" id="code" style="font-size:24px;text-align:center;user-select:all">${Sync.pretty(l.code)}</p><div class="row wrap" style="margin-block:14px"><button class="main" data-a="cpcode">Salin kode</button><button class="alt" data-a="cplink">Salin tautan</button></div><p class="soft">Siapa pun yang punya kode ini bisa melihat dan mengubah catatan Anda. Simpan di tempat aman, karena kode tidak bisa dipulihkan.</p>`); },
+  cpcode: () => copy(Sync.pretty(Sync.link().code), 'Kode disalin'), cplink: () => copy(location.origin + location.pathname + '#gabung-' + Sync.pretty(Sync.link().code), 'Tautan disalin'),
+  syncnow: () => syncNow(), joinform: () => joinForm(''),
+  unlink: () => open(`${head('Putuskan HP ini?')}<p style="margin-bottom:14px">Catatan di HP ini tetap ada, tapi tidak ikut berubah lagi. HP lain tetap tersambung. Pastikan kodenya sudah Anda simpan.</p><button class="main" data-a="unlinkok">Putuskan</button>`),
+  unlinkok: () => { Sync.setLink(null); syncErr = ''; dlg.close(); render(); toast('HP ini diputus dari sinkronisasi'); },
+  joinas: async (v) => {
+    const j = joining; if (!j) return; joining = null; dlg.close();
+    if (v === 'ganti') db = { ...empty(), name: db.sample ? '' : db.name, hide: db.hide, ...K.shared(j.db) };
+    db.sample = false; Sync.setLink({ code: j.code, ver: null, base: v === 'ganti' ? K.shared(j.db) : null });
+    A.tab('beranda'); save(); clearTimeout(syncT); await syncNow(); toast(syncErr || 'HP ini sudah tersambung');
+  },
+  wipe: () => { dlg.close(); if (canSync) { Sync.setLink(null); syncErr = ''; } undoable('Mulai dari kosong', () => { db = empty(); }); A.tab('dompet'); },
 };
+let joining = null;
+function joinForm(code) { open(`${head('Masukkan kode')}<form data-f="join"><label>Kode dari HP lain<input id="jc" name="code" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" value="${esc(code)}"></label><button class="main">Sambungkan</button></form>`); }
 const F = {
+  async join(d, f) {
+    const code = Sync.clean(d.code); if (!code) return toast('Kodenya harus 20 huruf dan angka');
+    const b = f.querySelector('.main'); b.disabled = true; b.textContent = 'Memeriksa kode…';
+    let r; try { r = await Sync.peek(code); } catch (e) { console.warn(e); b.disabled = false; b.textContent = 'Sambungkan'; return toast('Gagal memeriksa kode. Cek internet, lalu coba lagi.'); }
+    if (!f.isConnected || !dlg.open) return;
+    if (!r) { b.disabled = false; b.textContent = 'Sambungkan'; return toast('Kode tidak ditemukan'); }
+    joining = { code, db: r.db };
+    if (db.sample || !db.tx.length) return A.joinas('ganti');
+    open(`${head('Catatan di HP ini bagaimana?')}<p style="margin-bottom:14px">HP ini punya ${db.tx.length} catatan, dan kode itu punya ${r.db.tx.length}.</p><div class="row wrap"><button class="main" data-a="joinas" data-v="gabung">Gabungkan semua</button><button class="alt" data-a="joinas" data-v="ganti">Pakai yang dari kode saja</button></div><p class="soft" style="margin-top:12px">Kalau digabung, saldo awal dompet yang sama mengikuti data dari kode. Kalau memakai yang dari kode saja, catatan di HP ini dihapus.</p>`);
+  },
   none() {}, say: (d) => { const r = K.parseSentence(d.say, db.wallets); if (d.say.trim()) review(r, r.amt ? '' : 'Nominalnya belum ada, isi di sini.'); }, paste: (d) => d.text.trim() && fromReceipt(d.text),
   tx(d, f) {
     const amt = digits(d.amt); if (!amt) return toast('Isi nominalnya dulu');
+    if (!find(db.wallets, d.w) || (d.type === 'move' && !find(db.wallets, d.to)) || (d.type === 'save' && !find(db.goals, d.goal))) return toast('Dompet atau targetnya baru saja dihapus. Pilih yang lain.');
     if (d.type === 'move' && d.w === d.to) return toast('Pilih dua dompet yang berbeda');
     const ts = f.ts.hasAttribute('data-now') ? K.stamp(new Date()) : d.ts; if (!ts) return toast('Isi waktunya dulu');
     const t = { id: f.dataset.id || uid(), type: d.type, amt, ts: ts.slice(0, 16), note: (d.note || '').trim(), w: d.w, src: f.dataset.src };
@@ -260,7 +317,15 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => { if ('shot' in e.target.dataset && e.target.files[0]) readPhoto(e.target.files[0]); });
 dlg.addEventListener('close', () => { scanId++; stopMic(); photo = ''; });
-addEventListener('storage', (e) => { if (e.key === KEY && e.newValue) { try { const d = JSON.parse(e.newValue); if (K.validDB(d)) { db = d; render(); } } catch {} } });
+addEventListener('storage', (e) => { if (e.key === KEY && e.newValue) { try { const d = JSON.parse(e.newValue); if (K.validDB(d)) { db = d; softRender(); } } catch {} } });
 addEventListener('resize', chart);
 render();
+if (canSync) {
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) queueSync(0); });
+  addEventListener('online', () => queueSync(0));
+  setInterval(() => { if (!document.hidden) queueSync(0); }, 60000);
+  queueSync(0);
+  const joinHash = () => { const m = location.hash.match(/^#gabung-([\w-]+)$/); if (!m) return; window.history.replaceState(null, '', location.pathname); if (Sync.link()) toast('HP ini sudah tersambung. Putuskan dulu lewat Profil.'); else joinForm(m[1]); };
+  addEventListener('hashchange', joinHash); joinHash();
+}
 }

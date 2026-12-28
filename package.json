@@ -1,0 +1,6 @@
+{
+  "name": "catatan-mama-luxsi",
+  "private": true,
+  "scripts": { "test": "node --test logic.test.js" },
+  "dependencies": { "@vercel/blob": "3.0.1" }
+}

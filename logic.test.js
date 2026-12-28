@@ -32,3 +32,26 @@ test('saldo, statistik, streak, csv', () => {
   assert.ok(K.validDB(db)); assert.ok(!K.validDB({ ...db, tx: [{}] }));
   assert.equal(K.shiftMonth('2026-01', -1), '2025-12');
 });
+
+test('gabungan antar-HP', () => {
+  const tx = (id, x = {}) => ({ id, type: 'out', amt: 10, note: id, cat: 'makan', w: 'a', ts: '2026-12-28T10:00', ...x });
+  const mk = (o = {}) => ({ wallets: [{ id: 'a', name: 'R', start: 0 }, { id: 'b', name: 'E', start: 0 }], goals: [], budgets: { makan: 5 }, tx: [tx('1'), tx('2')], ...o });
+  const ids = (d) => d.tx.map((t) => t.id).sort().join('');
+  const base = mk();
+  // keduanya menambah
+  assert.equal(ids(K.merge3(base, mk({ tx: [...base.tx, tx('3')] }), mk({ tx: [...base.tx, tx('4')] }))), '1234');
+  // hapus di satu sisi menyebar, tapi suntingan di sisi lain menang
+  assert.equal(ids(K.merge3(base, mk({ tx: [tx('1')] }), mk())), '1');
+  assert.equal(K.merge3(base, mk({ tx: [tx('1')] }), mk({ tx: [tx('1'), tx('2', { amt: 99 })] })).tx.find((t) => t.id === '2').amt, 99);
+  // nama dan saldo dompet dari HP berbeda sama-sama masuk
+  const w = K.merge3(base, mk({ wallets: [{ id: 'a', name: 'BCA', start: 0 }, base.wallets[1]] }), mk({ wallets: [{ id: 'a', name: 'R', start: 7 }, base.wallets[1]] })).wallets.find((x) => x.id === 'a');
+  assert.deepEqual([w.name, w.start], ['BCA', 7]);
+  // dompet yang dihapus tapi masih dipakai hidup lagi
+  const r = K.merge3(base, mk({ wallets: [base.wallets[0]] }), mk({ tx: [...base.tx, tx('5', { w: 'b' })] }));
+  assert.ok(K.validDB(r)); assert.equal(r.wallets.length, 2);
+  // budget
+  assert.deepEqual(K.merge3(base, mk({ budgets: {} }), mk({ budgets: { makan: 5, jalan: 3 } })).budgets, { jalan: 3 });
+  // tanpa base: gabung semua, dan hasilnya sama setelah digabung ulang
+  const j = K.merge3(null, mk({ tx: [tx('8')] }), mk({ tx: [tx('9')] })); assert.equal(ids(j), '89');
+  assert.equal(K.canon(K.merge3(j, j, j)), K.canon(j));
+});

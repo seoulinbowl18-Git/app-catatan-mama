@@ -159,6 +159,31 @@
       d.tx.every((t) => t && str(t.id) && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(t.ts) && num(t.amt) && t.amt > 0 && str(t.note) && ws.has(t.w) &&
         (t.type === 'in' || (t.type === 'out' && t.cat in CATS) || (t.type === 'move' && ws.has(t.to)) || (t.type === 'save' && gs.has(t.goal))));
   }
-  const api = { CATS, day, stamp, addDays, monthLen, shiftMonth, guessCat, wordsToDigits, parseSentence, parseReceipt, balance, goalSaved, monthStats, streak, checkin, toCSV, validDB, sum };
+  // --- Gabungan tiga arah: base = isi terakhir yang sama di kedua sisi. Tanpa cap waktu, tanpa daftar hapusan.
+  const canon = (d) => { const o = (v) => Array.isArray(v) ? v.map(o) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, o(v[k])])) : v; const by = (a) => [...a].sort((x, y) => (x.id < y.id ? -1 : 1)); return JSON.stringify(o({ wallets: by(d.wallets), tx: by(d.tx), goals: by(d.goals), budgets: d.budgets })); };
+  const shared = (d) => JSON.parse(JSON.stringify({ wallets: d.wallets, tx: d.tx, goals: d.goals, budgets: d.budgets }));
+  const same = (a, b) => { const o = (v) => v && typeof v === 'object' ? JSON.stringify(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, v[k]])) : JSON.stringify(v); return o(a) === o(b); };
+  // Satu nilai: sisi yang berubah menang; kalau dua-duanya berubah, perubahan menang atas hapusan, lalu sisi lokal.
+  const pick = (b, l, r) => (same(l, b) ? r : same(r, b) ? l : l === undefined ? r : l);
+  function merge3(base, local, remote) {
+    const map = (d, k) => new Map(((d && d[k]) || []).map((x) => [x.id, x])), out = {};
+    for (const k of ['wallets', 'goals', 'tx']) {
+      const b = map(base, k), l = map(local, k), r = map(remote, k);
+      out[k] = [...new Set([...r.keys(), ...l.keys()])].map((id) => {
+        const B = b.get(id), L = l.get(id), R = r.get(id);
+        // Dompet dan tabungan digabung per kolom, transaksi selalu utuh.
+        if (k !== 'tx' && L && R) { const o = { id }; for (const f of new Set([...Object.keys(R), ...Object.keys(L)])) { const v = !B ? R[f] ?? L[f] : pick(B[f], L[f], R[f]); if (v !== undefined) o[f] = v; } return o; }
+        return !B && L && R ? R : pick(B, L, R);
+      }).filter(Boolean);
+    }
+    // Dompet atau target yang dihapus di satu HP dihidupkan lagi bila HP lain masih memakainya.
+    const revive = (k, id) => { if (id && !out[k].some((x) => x.id === id)) { const x = map(local, k).get(id) || map(remote, k).get(id) || map(base, k).get(id); if (x) out[k].push(x); } };
+    for (const t of out.tx) { revive('wallets', t.w); if (t.type === 'move') revive('wallets', t.to); if (t.type === 'save') revive('goals', t.goal); }
+    if (!out.wallets.length) out.wallets.push(...(local.wallets.length ? local : remote).wallets);
+    out.budgets = {};
+    for (const c of new Set([...Object.keys(remote.budgets), ...Object.keys(local.budgets)])) { const L = local.budgets[c], R = remote.budgets[c], v = base ? pick(base.budgets[c], L, R) : R || L; if (v !== undefined) out.budgets[c] = v; }
+    return JSON.parse(JSON.stringify(out));
+  }
+  const api = { canon, shared, merge3, CATS, day, stamp, addDays, monthLen, shiftMonth, guessCat, wordsToDigits, parseSentence, parseReceipt, balance, goalSaved, monthStats, streak, checkin, toCSV, validDB, sum };
   if (typeof module !== 'undefined') module.exports = api; else root.K = api;
 })(this);
