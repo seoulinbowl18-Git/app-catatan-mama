@@ -1,4 +1,4 @@
-# Kurakas
+# Catatan Mama
 
 Pencatat keuangan pribadi, web statis tanpa server.
 

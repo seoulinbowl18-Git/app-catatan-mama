@@ -1,4 +1,4 @@
-// Logika murni Kurakas: tanggal, nominal, pembaca kalimat, pembaca struk, hitungan.
+// Logika murni Catatan Mama: tanggal, nominal, pembaca kalimat, pembaca struk, hitungan.
 (function (root) {
   const CATS = {
     makan: ['Makan & minum', '#e8563a', /kopi|makan|minum|nasi|ayam|bakso|mie|mi |teh|susu|matcha|coffee|cafe|kafe|resto|warung|gofood|grabfood|shopeefood|jajan|snack|roti|es |sate|soto|boba/],
