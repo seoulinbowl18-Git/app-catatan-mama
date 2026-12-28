@@ -1,4 +1,4 @@
-// Jalankan: node --test kurakas/
+// Jalankan: node --test logic.test.js
 const test = require('node:test'), assert = require('node:assert');
 const K = require('./logic.js');
 const W = [{ id: 'a', name: 'Rekening', start: 0 }, { id: 'b', name: 'E-Wallet', start: 0 }, { id: 'c', name: 'Tunai', start: 0 }];

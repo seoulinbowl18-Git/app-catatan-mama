@@ -64,7 +64,7 @@ const V = {
     const lapse = last.length > 0 && !on[6] && !on[5];
     const msg = !last.length ? 'Catat yang pertama, kepingnya langsung terisi.' : s.today ? 'Hari ini sudah tercatat.' : lapse ? 'Kura kangen. Catat satu saja hari ini.' : 'Hari ini belum ada catatan.';
     return `${db.sample ? '<div class="sample"><div class="wrapw row between wrap"><span>Ini data contoh supaya Anda bisa mencoba.</span><button data-a="fresh">Mulai dengan data saya</button></div></div>' : ''}
-    <header class="hero"><div class="wrapw"><div class="row between"><div><small>Catatan Mama</small><div><h2>Catatan Mama Luxsi</h2><small>Halo${db.name ? ', ' + esc(db.name) : ''}</small></div></div><button class="pill" data-a="tab" data-v="profil" aria-label="Profil dan cadangan">${icon('user')}</button></div>
+    <header class="hero"><div class="wrapw"><div class="row between"><div><h2>Catatan Mama Luxsi</h2><small>Halo${db.name ? ', ' + esc(db.name) : ''}</small></div><button class="pill" data-a="tab" data-v="profil" aria-label="Profil dan cadangan">${icon('user')}</button></div>
     <div class="row between" style="margin-top:6px"><div><small>Total saldo di ${db.wallets.length} dompet</small><div class="num">${db.hide ? 'Rp ••••••' : rp(total)}</div></div><button class="pill" data-a="hide" aria-pressed="${db.hide}" aria-label="Sembunyikan saldo">${icon('eye')}</button></div></div>
     <div class="stage">${sea}<div class="kura" style="left:${x}%">${kura(on, lapse)}</div></div></header>
     <div class="wrapw"><div class="acts"><button data-a="new" data-v="in">${icon('in')}Isi saldo</button><button data-a="scan">${icon('cam')}Foto struk</button><button data-a="new" data-v="move">${icon('swap')}Transfer</button><button data-a="new" data-v="save">${icon('pig')}Nabung</button></div>
@@ -227,8 +227,8 @@ const A = {
   goal: (v, b) => goalForm(find(db.goals, b.dataset.id)), delg: (v, b) => { dlg.close(); undoable('Target dihapus', () => { const id = b.dataset.id; db.goals = db.goals.filter((g) => g.id !== id); db.tx = db.tx.filter((t) => t.goal !== id || t.type !== 'save'); }); },
   wallet: (v, b) => walletForm(find(db.wallets, b.dataset.id)),
   delw: (v, b) => { const id = b.dataset.id; if (db.tx.some((t) => t.w === id || (t.type === 'move' && t.to === id))) return toast('Dompet ini masih punya transaksi'); dlg.close(); undoable('Dompet dihapus', () => { db.wallets = db.wallets.filter((w) => w.id !== id); }); },
-  copycsv: () => copy(K.toCSV(db), 'CSV disalin'), csv: () => download(`catatan-mama-${today()}.csv`, '\ufeff' + K.toCSV(db), 'text/csv'),
-  copybk: () => copy(JSON.stringify(db), 'Cadangan disalin'), dlbk: () => download(`catatan-mama-cadangan-${today()}.json`, JSON.stringify(db), 'application/json'),
+  copycsv: () => copy(K.toCSV(db), 'CSV disalin'), csv: () => download(`catatan-mama-luxsi-${today()}.csv`, '\ufeff' + K.toCSV(db), 'text/csv'),
+  copybk: () => copy(JSON.stringify(db), 'Cadangan disalin'), dlbk: () => download(`catatan-mama-luxsi-cadangan-${today()}.json`, JSON.stringify(db), 'application/json'),
   restore: () => open(`${head('Pulihkan cadangan')}<form data-f="restore"><label>Pilih file<input id="rf" name="file" type="file" accept=".json,application/json"></label><label>Atau tempel isinya<textarea id="rt" name="text" rows="4"></textarea></label><p class="soft">Data sekarang akan diganti.</p><button class="main">Pulihkan</button></form>`),
   fresh: () => open(`${head('Mulai dari kosong?')}<p style="margin-bottom:14px">${db.sample ? 'Data contoh dihapus. Setelah itu isi saldo dompet Anda.' : 'Semua catatan, dompet, dan rencana dihapus.'}</p><button class="main" data-a="wipe">Hapus dan mulai</button>`),
   wipe: () => { dlg.close(); undoable('Mulai dari kosong', () => { db = empty(); }); A.tab('dompet'); },
